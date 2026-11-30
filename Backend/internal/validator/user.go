@@ -2,15 +2,24 @@ package validator
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
 	"unicode"
 )
 
+const (
+	minUsernameLen = 3
+	maxUsernameLen = 10
+	maxEmailLen    = 255
+	minPasswordLen = 6
+	maxPasswordLen = 72 // ข้อจำกัดสูงสุดของ Bcrypt Hashing Algorithm
+)
+
 var (
 	emailRegex    = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
-	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9_]{3,10}$`)
+	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
 )
 
 type RegisterInput struct {
@@ -30,60 +39,24 @@ func (r *RegisterInput) Sanitize() {
 func (r *RegisterInput) Validate() error {
 	r.Sanitize()
 
-	if r.Username == "" {
-		return errors.New("username is required")
+	if err := validateUsername(r.Username); err != nil {
+		return err
 	}
-	if len(r.Username) < 3 || len(r.Username) > 30 {
-		return errors.New("username must be between 3 and 10 characters")
+	if err := validateEmail(r.Email); err != nil {
+		return err
 	}
-	if !usernameRegex.MatchString(r.Username) {
-		return errors.New("username can only contain letters, numbers, and underscores (no spaces or special characters)")
+	if err := validatePassword(r.Password); err != nil {
+		return err
 	}
-
-	if r.Email == "" {
-		return errors.New("email is required")
-	}
-	if len(r.Email) > 255 {
-		return errors.New("email cannot exceed 255 characters")
-	}
-	if !emailRegex.MatchString(r.Email) {
-		return errors.New("invalid email address format (e.g. user@example.com)")
-	}
-
-	if r.Password == "" {
-		return errors.New("password is required")
-	}
-	if len(r.Password) < 6 {
-		return errors.New("password must be at least 6 characters")
-	}
-	if len(r.Password) > 72 {
-		return errors.New("password cannot exceed 72 characters")
-	}
-
-	var hasLetter, hasNumber bool
-	for _, ch := range r.Password {
-		switch {
-		case unicode.IsLetter(ch):
-			hasLetter = true
-		case unicode.IsNumber(ch):
-			hasNumber = true
-		}
-	}
-	if !hasLetter || !hasNumber {
-		return errors.New("password must contain at least one letter and one number")
-	}
-
 	if r.ConfirmPassword == "" {
 		return errors.New("confirm_password is required")
 	}
 	if r.Password != r.ConfirmPassword {
 		return errors.New("passwords do not match")
 	}
-
 	if r.AvatarURL != "" {
-		u, err := url.ParseRequestURI(r.AvatarURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			return errors.New("avatar_url must be a valid HTTP or HTTPS URL")
+		if err := validateHTTPURL(r.AvatarURL, "avatar_url"); err != nil {
+			return err
 		}
 	}
 
@@ -101,6 +74,7 @@ func (l *LoginInput) Sanitize() {
 
 func (l *LoginInput) Validate() error {
 	l.Sanitize()
+
 	if l.Email == "" {
 		return errors.New("email or username is required")
 	}
@@ -122,22 +96,84 @@ func (u *UpdateProfileInput) Sanitize() {
 
 func (u *UpdateProfileInput) Validate() error {
 	u.Sanitize()
+
 	if u.Username == "" && u.AvatarURL == "" {
 		return errors.New("at least one field (username or avatar_url) must be provided to update")
 	}
 	if u.Username != "" {
-		if len(u.Username) < 3 || len(u.Username) > 30 {
-			return errors.New("username must be between 3 and 30 characters")
-		}
-		if !usernameRegex.MatchString(u.Username) {
-			return errors.New("username can only contain letters, numbers, and underscores")
+		if err := validateUsername(u.Username); err != nil {
+			return err
 		}
 	}
 	if u.AvatarURL != "" {
-		parsed, err := url.ParseRequestURI(u.AvatarURL)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-			return errors.New("avatar_url must be a valid HTTP or HTTPS URL")
+		if err := validateHTTPURL(u.AvatarURL, "avatar_url"); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// Helper Functions สำหรับ Validation กลางตามหลัก DRY
+
+func validateUsername(username string) error {
+	if username == "" {
+		return errors.New("username is required")
+	}
+	if len(username) < minUsernameLen || len(username) > maxUsernameLen {
+		return fmt.Errorf("username must be between %d and %d characters", minUsernameLen, maxUsernameLen)
+	}
+	if !usernameRegex.MatchString(username) {
+		return errors.New("username can only contain letters, numbers, and underscores (no spaces or special characters)")
+	}
+	return nil
+}
+
+func validateEmail(email string) error {
+	if email == "" {
+		return errors.New("email is required")
+	}
+	if len(email) > maxEmailLen {
+		return fmt.Errorf("email cannot exceed %d characters", maxEmailLen)
+	}
+	if !emailRegex.MatchString(email) {
+		return errors.New("invalid email address format (e.g. user@example.com)")
+	}
+	return nil
+}
+
+func validatePassword(password string) error {
+	if password == "" {
+		return errors.New("password is required")
+	}
+	if len(password) < minPasswordLen {
+		return fmt.Errorf("password must be at least %d characters", minPasswordLen)
+	}
+	if len(password) > maxPasswordLen {
+		return fmt.Errorf("password cannot exceed %d characters", maxPasswordLen)
+	}
+
+	var hasLetter, hasNumber bool
+	for _, ch := range password {
+		switch {
+		case unicode.IsLetter(ch):
+			hasLetter = true
+		case unicode.IsNumber(ch):
+			hasNumber = true
+		}
+		if hasLetter && hasNumber {
+			break
+		}
+	}
+	if !hasLetter || !hasNumber {
+		return errors.New("password must contain at least one letter and one number")
+	}
+	return nil
+}
+
+func validateHTTPURL(rawURL, fieldName string) error {
+	u, err := url.ParseRequestURI(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("%s must be a valid HTTP or HTTPS URL", fieldName)
 	}
 	return nil
 }

@@ -257,7 +257,7 @@ type fixtureItem struct {
 	} `json:"score"`
 }
 
-// MapStatus แปลงสถานะจาก API-Football เป็นสถานะของระบบ
+// แปลงสถานะจาก API-Football เป็นสถานะของระบบ
 func MapStatus(short string) (status string, ok bool) {
 	switch short {
 	case "TBD", "NS":
