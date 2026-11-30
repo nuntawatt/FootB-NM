@@ -27,16 +27,16 @@ type Match struct {
 	Minute           *int16    `json:"minute"`
 	Round            string    `gorm:"type:varchar(50);default:'';not null" json:"round"`
 	Status           string    `gorm:"type:varchar(20);default:scheduled;not null" json:"status"`
-	ExternalAPIID    *string   `gorm:"uniqueIndex" json:"-"` // id สำหรับซิงก์ external API (ไม่แสดงใน JSON)
+	ExternalAPIID    *string   `gorm:"uniqueIndex" json:"-"` // id สำหรับซิงก์ external API ไม่แสดงใน JSON
 }
 
-// AfterFind ถูกเรียกโดยอัตโนมัติเมื่อ GORM โหลดข้อมูลแมตช์จากฐานข้อมูล
+// ถูกเรียกโดยอัตโนมัติเมื่อ GORM โหลดข้อมูลแมตช์จากฐานข้อมูล
 func (m *Match) AfterFind(tx *gorm.DB) (err error) {
 	m.ComputeSeasonInfo()
 	return nil
 }
 
-// ComputeSeasonInfo คำนวณปี ค.ศ. และฤดูกาลจากวันแข่งขัน
+// คำนวณปี ค.ศ. และฤดูกาลจากวันแข่งขัน
 func (m *Match) ComputeSeasonInfo() {
 	if m.MatchDate.IsZero() {
 		return

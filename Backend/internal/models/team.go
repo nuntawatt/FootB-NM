@@ -9,5 +9,5 @@ type Team struct {
 	Name          string    `gorm:"not null" json:"name"`
 	ShortName     string    `json:"short_name"`
 	LogoURL       string    `json:"logo_url"`
-	ExternalAPIID *string   `gorm:"uniqueIndex" json:"-"` // id สำหรับซิงก์ external API (ไม่แสดงใน JSON)
+	ExternalAPIID *string   `gorm:"uniqueIndex" json:"-"` // id สำหรับซิงก์ external API ไม่แสดงใน JSON
 }

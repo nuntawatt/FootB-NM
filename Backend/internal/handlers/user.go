@@ -61,7 +61,7 @@ func (h *UserHandler) generateToken(user models.User) (string, error) {
 	return token.SignedString([]byte(h.cfg.JWTSecret))
 }
 
-// Register สมัครสมาชิกใหม่
+// Register
 func (h *UserHandler) Register(c fiber.Ctx) error {
 	var in validator.RegisterInput
 	if err := c.Bind().Body(&in); err != nil {
@@ -115,7 +115,7 @@ func (h *UserHandler) Register(c fiber.Ctx) error {
 	})
 }
 
-// Login เข้าสู่ระบบ
+// Login
 func (h *UserHandler) Login(c fiber.Ctx) error {
 	var in validator.LoginInput
 	if err := c.Bind().Body(&in); err != nil {
@@ -153,7 +153,7 @@ func (h *UserHandler) Login(c fiber.Ctx) error {
 	})
 }
 
-// Profile คืนข้อมูลโปรไฟล์ของผู้ใช้ที่ล็อกอินอยู่
+// คืนข้อมูลโปรไฟล์ของผู้ใช้ที่ล็อกอินอยู่
 func (h *UserHandler) Profile(c fiber.Ctx) error {
 	val := c.Locals("userID")
 	if val == nil {
