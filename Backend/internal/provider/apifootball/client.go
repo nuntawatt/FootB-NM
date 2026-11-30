@@ -32,8 +32,8 @@ type Client struct {
 
 	mu        sync.Mutex
 	last      time.Time
-	remainDay int // โควตารายวัน (-1 คือยังไม่ทราบ)
-	remainMin int // โควตารายนาที (-1 คือยังไม่ทราบ)
+	remainDay int // โควตารายวัน -1 คือยังไม่ทราบ
+	remainMin int // โควตารายนาที -1 คือยังไม่ทราบ
 }
 
 type Option func(*Client)
@@ -80,14 +80,14 @@ func New(apiKey string, opts ...Option) *Client {
 
 var _ provider.Provider = (*Client)(nil)
 
-// Quota คืนค่าโควตาคงเหลือจาก response header
+// คืนค่าโควตาคงเหลือจาก response header
 func (c *Client) Quota() (day, minute int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.remainDay, c.remainMin
 }
 
-// wait หน่วงเวลาตาม minInterval เพื่อกันยิงเกิน rate limit
+// หน่วงเวลาตาม minInterval เพื่อกันยิงเกิน rate limit
 func (c *Client) wait(ctx context.Context) error {
 	c.mu.Lock()
 
@@ -257,7 +257,7 @@ type fixtureItem struct {
 	} `json:"score"`
 }
 
-// MapStatus แปลงสถานะจาก API-Football เป็นสถานะของระบบ
+// แปลงสถานะจาก API-Football เป็นสถานะของระบบ
 func MapStatus(short string) (status string, ok bool) {
 	switch short {
 	case "TBD", "NS":

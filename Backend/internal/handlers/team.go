@@ -12,7 +12,7 @@ type TeamHandler struct{ db *gorm.DB }
 
 func NewTeamHandler(db *gorm.DB) *TeamHandler { return &TeamHandler{db: db} }
 
-// List คืนรายการทีม สามารถ filter ?league_id= ได้
+// คืนรายการทีม สามารถ filter ?league_id= ได้
 func (h *TeamHandler) List(c fiber.Ctx) error {
 	q := h.db.Model(&models.Team{})
 
@@ -29,7 +29,7 @@ func (h *TeamHandler) List(c fiber.Ctx) error {
 	return c.JSON(teams)
 }
 
-// Get คืนข้อมูลทีมตาม id
+// คืนข้อมูลทีมตาม id
 func (h *TeamHandler) Get(c fiber.Ctx) error {
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {

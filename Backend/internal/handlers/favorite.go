@@ -31,7 +31,7 @@ func (h *FavoriteHandler) getEffectiveUserID(c fiber.Ctx) uuid.UUID {
 	return defaultID
 }
 
-// List คืนรายการทีมโปรด
+// คืนรายการทีมโปรด
 func (h *FavoriteHandler) List(c fiber.Ctx) error {
 	userID := h.getEffectiveUserID(c)
 
@@ -54,7 +54,7 @@ func (h *FavoriteHandler) List(c fiber.Ctx) error {
 	return c.JSON(teams)
 }
 
-// Add เพิ่มทีมลงในทีมโปรด
+// เพิ่มทีมลงในทีมโปรด
 func (h *FavoriteHandler) Add(c fiber.Ctx) error {
 	userID := h.getEffectiveUserID(c)
 	teamID, err := uuid.Parse(c.Params("team_id"))
@@ -85,7 +85,7 @@ func (h *FavoriteHandler) Add(c fiber.Ctx) error {
 	})
 }
 
-// Remove ลบทีมออกจากทีมโปรด
+// ลบทีมออกจากทีมโปรด
 func (h *FavoriteHandler) Remove(c fiber.Ctx) error {
 	userID := h.getEffectiveUserID(c)
 	teamID, err := uuid.Parse(c.Params("team_id"))

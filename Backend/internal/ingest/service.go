@@ -43,7 +43,7 @@ func (r *Result) add(other Result) {
 	r.Skipped += other.Skipped
 }
 
-// SyncFixtures ดึงข้อมูลและบันทึก fixtures ของทุกลีกที่มี external_api_id
+// ดึงข้อมูลและบันทึก fixtures ของทุกลีกที่มี external_api_id
 func (s *Service) SyncFixtures(ctx context.Context, season int, from, to time.Time) (Result, error) {
 	leagues, err := s.loadLinkedLeagues(ctx)
 	if err != nil {
@@ -166,7 +166,7 @@ func (s *Service) persistFixtures(ctx context.Context, league models.League, fix
 	return result, nil
 }
 
-// isUsableFixture ตรวจสอบความถูกต้องของข้อมูล fixture ก่อนบันทึก
+// ตรวจสอบความถูกต้องของข้อมูล fixture ก่อนบันทึก
 func isUsableFixture(f provider.Fixture) bool {
 	isBlank := func(id string) bool { return id == "" || id == "0" }
 
@@ -177,7 +177,7 @@ func isUsableFixture(f provider.Fixture) bool {
 		!f.KickOff.IsZero()
 }
 
-// upsertTeam ค้นหาหรือสร้างทีมใหม่ (ไม่เปลี่ยน LeagueID เดิม)
+// ค้นหาหรือสร้างทีมใหม่ (ไม่เปลี่ยน LeagueID เดิม)
 func upsertTeam(tx *gorm.DB, leagueID uuid.UUID, data provider.Team) (uuid.UUID, bool, error) {
 	var teams []models.Team
 	if err := tx.Where("external_api_id = ?", data.ExternalID).Limit(1).Find(&teams).Error; err != nil {
@@ -215,7 +215,7 @@ func upsertTeam(tx *gorm.DB, leagueID uuid.UUID, data provider.Team) (uuid.UUID,
 	return team.ID, false, nil
 }
 
-// upsertMatch ค้นหาและบันทึกหรืออัปเดตผลการแข่งขัน
+// ค้นหาและบันทึกหรืออัปเดตผลการแข่งขัน
 func upsertMatch(tx *gorm.DB, leagueID, homeID, awayID uuid.UUID, f provider.Fixture) (bool, error) {
 	var matches []models.Match
 	if err := tx.Where("external_api_id = ?", f.ExternalID).Limit(1).Find(&matches).Error; err != nil {
@@ -286,7 +286,7 @@ type SquadSyncResult struct {
 	PlayersCount int
 }
 
-// SyncSquadsAndCoaches ดึงโค้ชและนักเตะของทุกทีมที่มี external_api_id ลง Database
+// ดึงโค้ชและนักเตะของทุกทีมที่มี external_api_id ลง Database
 func (s *Service) SyncSquadsAndCoaches(ctx context.Context) (SquadSyncResult, error) {
 	var result SquadSyncResult
 	var teams []models.Team
@@ -303,7 +303,7 @@ func (s *Service) SyncSquadsAndCoaches(ctx context.Context) (SquadSyncResult, er
 		result.TeamsCount++
 		extID := *team.ExternalAPIID
 
-		// 1. Sync Coach (ถ้ามีอยู่แล้วให้ข้ามเพื่อประหยัดโควตา API)
+		// 1. Sync Coach ถ้ามีอยู่แล้วให้ข้ามเพื่อประหยัดโควตา API
 		var coachCount int64
 		s.db.WithContext(ctx).Model(&models.Coach{}).Where("team_id = ?", team.ID).Count(&coachCount)
 		if coachCount == 0 {
@@ -335,7 +335,7 @@ func (s *Service) SyncSquadsAndCoaches(ctx context.Context) (SquadSyncResult, er
 			}
 		}
 
-		// 2. Sync Squad (ถ้ามีรายชื่ออยู่แล้วให้ข้ามเพื่อประหยัดโควตา)
+		// 2. Sync Squad ถ้ามีรายชื่ออยู่แล้วให้ข้ามเพื่อประหยัดโควตา
 		var playerCount int64
 		s.db.WithContext(ctx).Model(&models.Player{}).Where("team_id = ?", team.ID).Count(&playerCount)
 		if playerCount == 0 {

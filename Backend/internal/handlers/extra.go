@@ -24,7 +24,7 @@ func NewExtraHandler(db *gorm.DB, cache *cache.Cache) *ExtraHandler {
 	return &ExtraHandler{db: db, cache: cache}
 }
 
-// TeamForm คืนผลงาน 5 นัดล่าสุดของทีมจากแมตช์จริงใน DB
+// คืนผลงาน 5 นัดล่าสุดของทีมจากแมตช์จริงใน DB
 func (h *ExtraHandler) TeamForm(c fiber.Ctx) error {
 	teamID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
@@ -110,11 +110,11 @@ func (h *ExtraHandler) TeamCoach(c fiber.Ctx) error {
 		TeamID:      teamID,
 		Name:        "Head Coach of " + team.Name,
 		Nationality: "Thailand",
-		PhotoURL:    "https://ui-avatars.com/api/?name=Head+Coach&background=0F172A&color=38BDF8&size=256",
+		PhotoURL:    "https://i.pinimg.com/1200x/b2/2e/0c/b22e0c65c0a3f8e0000a9ff64b2e84f5.jpg",
 	})
 }
 
-// TeamSquad คืนรายชื่อผู้เล่นในทีม (ค้นหาจาก DB ก่อน)
+// คืนรายชื่อผู้เล่นในทีม ค้นหาจาก database ก่อน
 func (h *ExtraHandler) TeamSquad(c fiber.Ctx) error {
 	teamID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
@@ -127,16 +127,15 @@ func (h *ExtraHandler) TeamSquad(c fiber.Ctx) error {
 	}
 
 	// Fallback ตัวอย่างหากยังไม่ได้รัน sync
-	num1, num3, num9, age25, age30 := 1, 3, 9, 25, 30
+	num1, num3, age20 := 1, 3, 20
 	fallback := []models.Player{
-		{TeamID: teamID, Name: "Siwarak Tedsungnoen", Number: &num1, Position: "Goalkeeper", Age: &age30, PhotoURL: "https://ui-avatars.com/api/?name=Siwarak&background=1e293b&color=fff"},
-		{TeamID: teamID, Name: "Pansa Hemviboon", Number: &num3, Position: "Defender", Age: &age30, PhotoURL: "https://ui-avatars.com/api/?name=Pansa&background=1e293b&color=fff"},
-		{TeamID: teamID, Name: "Supachai Chaided", Number: &num9, Position: "Attacker", Age: &age25, PhotoURL: "https://ui-avatars.com/api/?name=Supachai&background=1e293b&color=fff"},
+		{TeamID: teamID, Name: "Siwarak Tedsungnoen", Number: &num1, Position: "Goalkeeper", Age: &age20, PhotoURL: "https://i.pinimg.com/1200x/b2/2e/0c/b22e0c65c0a3f8e0000a9ff64b2e84f5.jpg"},
+		{TeamID: teamID, Name: "Pansa Hemviboon", Number: &num3, Position: "Defender", Age: &age20, PhotoURL: "https://i.pinimg.com/1200x/b2/2e/0c/b22e0c65c0a3f8e0000a9ff64b2e84f5.jpg"},
 	}
 	return c.JSON(fallback)
 }
 
-// buildTeamLineup ดึงรายชื่อ 11 ตัวจริง โค้ช และตัวสำรองจากฐานข้อมูลจริง
+// ดึงรายชื่อ 11 ตัวจริง โค้ช และตัวสำรองจากฐานข้อมูลจริง
 func (h *ExtraHandler) buildTeamLineup(teamID uuid.UUID, teamName string, defaultFormation string) models.LineupTeam {
 	// 1. ดึงข้อมูลโค้ชจริง
 	coachName := "Head Coach"
@@ -282,7 +281,7 @@ func (h *ExtraHandler) buildTeamLineup(teamID uuid.UUID, teamName string, defaul
 	}
 }
 
-// MatchLineups คืนรายชื่อ 11 ตัวจริงของแมตช์
+// คืนรายชื่อ 11 ตัวจริงของแมตช์
 func (h *ExtraHandler) MatchLineups(c fiber.Ctx) error {
 	matchID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
@@ -306,7 +305,7 @@ func (h *ExtraHandler) MatchLineups(c fiber.Ctx) error {
 	return c.JSON(lineups)
 }
 
-// MatchVenue คืนข้อมูลสนามและช่องถ่ายทอดสด
+// คืนข้อมูลสนามและช่องถ่ายทอดสด
 func (h *ExtraHandler) MatchVenue(c fiber.Ctx) error {
 	matchID, err := uuid.Parse(c.Params("id"))
 	if err != nil {
@@ -332,7 +331,7 @@ func (h *ExtraHandler) MatchVenue(c fiber.Ctx) error {
 	return c.JSON(venue)
 }
 
-// News คืนข่าวสารฟุตบอลจริงสดๆ จาก Football News API พร้อมแปลไทยอัตโนมัติ
+// คืนข่าวสารฟุตบอลจริงสดๆ จาก Football News API และจะแปลไทยอัตโนมัติ
 func (h *ExtraHandler) News(c fiber.Ctx) error {
 	limit := 10
 	if l := c.Query("limit"); l != "" {
@@ -363,7 +362,7 @@ func (h *ExtraHandler) News(c fiber.Ctx) error {
 	return c.JSON(news.DefaultHeroes())
 }
 
-// Heroes รักษา backward compatibility สำหรับชื่อเดิม
+// รักษา backward compatibility สำหรับชื่อเดิม
 func (h *ExtraHandler) Heroes(c fiber.Ctx) error {
 	return h.News(c)
 }

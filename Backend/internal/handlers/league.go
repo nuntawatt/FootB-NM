@@ -12,7 +12,7 @@ type LeagueHandler struct{ db *gorm.DB }
 
 func NewLeagueHandler(db *gorm.DB) *LeagueHandler { return &LeagueHandler{db: db} }
 
-// List คืนรายการลีกทั้งหมด
+// คืนรายการลีกทั้งหมด
 func (h *LeagueHandler) List(c fiber.Ctx) error {
 	var leagues []models.League
 	if err := h.db.Order("name").Find(&leagues).Error; err != nil {
@@ -21,7 +21,7 @@ func (h *LeagueHandler) List(c fiber.Ctx) error {
 	return c.JSON(leagues)
 }
 
-// Get คืนข้อมูลลีกตาม id
+// คืนข้อมูลลีกตาม id
 func (h *LeagueHandler) Get(c fiber.Ctx) error {
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {

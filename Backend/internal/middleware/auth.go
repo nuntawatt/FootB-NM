@@ -15,7 +15,7 @@ type JWTClaims struct {
 	jwt.RegisteredClaims
 }
 
-// Protected ตรวจสอบ JWT Bearer Token หากไม่ถูกต้องจะคืน 401 Unauthorized
+// ตรวจสอบ JWT Bearer Token หากไม่ถูกต้องจะคืน 401 Unauthorized
 func Protected(jwtSecret string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		authHeader := c.Get("Authorization")
@@ -50,7 +50,7 @@ func Protected(jwtSecret string) fiber.Handler {
 	}
 }
 
-// OptionalAuth อ่าน Token หากส่งมา แต่ถ้าไม่ส่งก็ไม่ block
+// อ่าน Token หากส่งมา แต่ถ้าไม่ส่งก็ไม่ block
 func OptionalAuth(jwtSecret string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		authHeader := c.Get("Authorization")

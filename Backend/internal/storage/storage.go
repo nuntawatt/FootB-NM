@@ -2,8 +2,9 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"mime/multipart"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,21 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
+
+const (
+	defaultEndpoint   = "localhost:9000"
+	defaultBucket     = "football-avatars"
+	defaultTimeout    = 5 * time.Second
+	maxAvatarFileSize = 5 * 1024 * 1024 // 5 MB
+)
+
+var allowedImageTypes = map[string]string{
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".png":  "image/png",
+	".webp": "image/webp",
+	".gif":  "image/gif",
+}
 
 type Storage struct {
 	client    *minio.Client
@@ -29,13 +45,13 @@ type Config struct {
 	PublicURL string
 }
 
-// New สร้าง Storage client ที่รองรับทั้ง MinIO ในเครื่อง และ Cloud (AWS S3, Cloudflare R2)
+// สร้าง Storage client ที่รองรับทั้ง MinIO และ S3-compatible cloud storage
 func New(cfg Config) (*Storage, error) {
 	if cfg.Endpoint == "" {
-		cfg.Endpoint = "localhost:9000"
+		cfg.Endpoint = defaultEndpoint
 	}
 	if cfg.Bucket == "" {
-		cfg.Bucket = "football-avatars"
+		cfg.Bucket = defaultBucket
 	}
 	if cfg.PublicURL == "" {
 		scheme := "http"
@@ -50,7 +66,7 @@ func New(cfg Config) (*Storage, error) {
 		Secure: cfg.UseSSL,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to initialize storage client: %w", err)
+		return nil, fmt.Errorf("initialize storage client: %w", err)
 	}
 
 	s := &Storage{
@@ -59,12 +75,11 @@ func New(cfg Config) (*Storage, error) {
 		publicURL: strings.TrimRight(cfg.PublicURL, "/"),
 	}
 
-	// ตรวจสอบและสร้าง Bucket อัตโนมัติ พร้อมตั้งค่านโยบาย Public Read
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
 	defer cancel()
 
 	if err := s.ensureBucket(ctx); err != nil {
-		log.Printf("warning: storage ensureBucket: %v", err)
+		slog.Warn("storage ensureBucket failed, will retry on upload", "bucket", s.bucket, "err", err)
 	}
 
 	return s, nil
@@ -79,10 +94,9 @@ func (s *Storage) ensureBucket(ctx context.Context) error {
 		if err := s.client.MakeBucket(ctx, s.bucket, minio.MakeBucketOptions{}); err != nil {
 			return err
 		}
-		log.Printf("storage: created bucket %q", s.bucket)
+		slog.Info("storage: bucket created", "bucket", s.bucket)
 	}
 
-	// กำหนด Public Read Policy เพื่อให้ Frontend/Browser เปิดดูรูปผ่าน URL ได้โดยตรง
 	policy := fmt.Sprintf(`{
 		"Version": "2012-10-17",
 		"Statement": [
@@ -96,54 +110,46 @@ func (s *Storage) ensureBucket(ctx context.Context) error {
 	}`, s.bucket)
 
 	if err := s.client.SetBucketPolicy(ctx, s.bucket, policy); err != nil {
-		log.Printf("warning: storage set bucket policy: %v", err)
+		slog.Warn("storage: failed to set public bucket policy", "bucket", s.bucket, "err", err)
 	}
 
 	return nil
 }
 
-// UploadAvatar อัปโหลดไฟล์รูปภาพโปรไฟล์ พร้อมตรวจสอบขนาดและสกุลไฟล์
+// ตรวจสอบความถูกต้องและอัปโหลดรูปภาพโปรไฟล์ขึ้น Object Storage
 func (s *Storage) UploadAvatar(ctx context.Context, file *multipart.FileHeader, userID uuid.UUID) (string, error) {
 	if file == nil {
-		return "", fmt.Errorf("no file provided")
+		return "", errors.New("no file provided")
 	}
 
-	// จำกัดขนาดไฟล์ไม่เกิน 5MB
-	const maxFileSize = 5 * 1024 * 1024
-	if file.Size > maxFileSize {
-		return "", fmt.Errorf("file size exceeds maximum limit of 5MB")
+	if file.Size <= 0 {
+		return "", errors.New("file is empty")
+	}
+
+	if file.Size > maxAvatarFileSize {
+		return "", fmt.Errorf("file size exceeds maximum limit of 5MB (%d bytes)", file.Size)
 	}
 
 	ext := strings.ToLower(filepath.Ext(file.Filename))
-	allowedExts := map[string]string{
-		".jpg":  "image/jpeg",
-		".jpeg": "image/jpeg",
-		".png":  "image/png",
-		".webp": "image/webp",
-		".gif":  "image/gif",
-	}
-
-	contentType, ok := allowedExts[ext]
+	contentType, ok := allowedImageTypes[ext]
 	if !ok {
-		return "", fmt.Errorf("invalid image format: only jpg, jpeg, png, webp, and gif are allowed")
+		return "", fmt.Errorf("invalid image format %q: only jpg, jpeg, png, webp, and gif are allowed", ext)
 	}
 
 	src, err := file.Open()
 	if err != nil {
-		return "", fmt.Errorf("failed to open uploaded file: %w", err)
+		return "", fmt.Errorf("open uploaded file: %w", err)
 	}
 	defer src.Close()
 
-	// ตั้งชื่อไฟล์: avatars/<userID>-<timestamp><ext>
 	objectName := fmt.Sprintf("avatars/%s-%d%s", userID.String(), time.Now().Unix(), ext)
 
 	_, err = s.client.PutObject(ctx, s.bucket, objectName, src, file.Size, minio.PutObjectOptions{
 		ContentType: contentType,
 	})
 	if err != nil {
-		return "", fmt.Errorf("failed to upload image to storage: %w", err)
+		return "", fmt.Errorf("upload image to storage: %w", err)
 	}
 
-	fileURL := fmt.Sprintf("%s/%s", s.publicURL, objectName)
-	return fileURL, nil
+	return fmt.Sprintf("%s/%s", s.publicURL, objectName), nil
 }

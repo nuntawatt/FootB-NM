@@ -18,7 +18,7 @@ type MatchHandler struct{ db *gorm.DB }
 
 func NewMatchHandler(db *gorm.DB) *MatchHandler { return &MatchHandler{db: db} }
 
-// List คืนรายการแมตช์ตาม filter (league_id, status, season, year, team_id, date, page, limit, group_by)
+// คืนรายการแมตช์ตาม filter (league_id, status, season, year, team_id, date, page, limit, group_by)
 func (h *MatchHandler) List(c fiber.Ctx) error {
 	q := h.db.
 		Preload("HomeTeam").
@@ -66,7 +66,7 @@ func (h *MatchHandler) List(c fiber.Ctx) error {
 	return c.JSON(matches)
 }
 
-// Get คืนข้อมูลแมตช์เดี่ยวตาม id
+// คืนข้อมูลแมตช์เดี่ยวตาม id
 func (h *MatchHandler) Get(c fiber.Ctx) error {
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
@@ -90,7 +90,7 @@ func (h *MatchHandler) Get(c fiber.Ctx) error {
 	return c.JSON(matches[0])
 }
 
-// Seasons คืนรายการปีฤดูกาลและจำนวนแมตช์ในระบบ
+// คืนรายการปีฤดูกาลและจำนวนแมตช์ในระบบ
 func (h *MatchHandler) Seasons(c fiber.Ctx) error {
 	type SeasonItem struct {
 		Season       int    `json:"season"`
