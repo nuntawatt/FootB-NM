@@ -4,12 +4,12 @@ import (
 	"errors"
 	"log"
 
-	"football/internal/config"
-	"football/internal/database"
-	"football/internal/handlers"
-	"football/internal/middleware"
-	"football/internal/redis"
-	"football/internal/storage"
+	c "football/internal/config"
+	db "football/internal/database"
+	h "football/internal/handlers"
+	mid "football/internal/middleware"
+	rc "football/internal/redis"
+	s "football/internal/storage"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
@@ -19,19 +19,19 @@ import (
 )
 
 func main() {
-	cfg, err := config.Load()
+	cfg, err := c.Load()
 	if err != nil {
 		log.Fatalf("config: %v", err)
 	}
 
-	db, err := database.Connect(cfg.DatabaseURL)
+	db, err := db.Connect(cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
 	}
 	log.Println("database connected")
 
 	// start redis
-	rCache := cache.New(cfg.RedisURL)
+	rCache := rc.New(cfg.RedisURL)
 
 	app := fiber.New(fiber.Config{
 		ErrorHandler: jsonErrorHandler,
@@ -46,7 +46,7 @@ func main() {
 	log.Fatal(app.Listen(":" + cfg.Port))
 }
 
-func registerRoutes(app *fiber.App, db *gorm.DB, cfg *config.Config, rCache *cache.Cache) {
+func registerRoutes(app *fiber.App, db *gorm.DB, cfg *c.Config, rCache *rc.Cache) {
 	api := app.Group("/api/v1")
 
 	// Health check
@@ -59,17 +59,17 @@ func registerRoutes(app *fiber.App, db *gorm.DB, cfg *config.Config, rCache *cac
 	})
 
 	// Seasons
-	matches := handlers.NewMatchHandler(db)
+	matches := h.NewMatchHandler(db)
 	api.Get("/seasons", matches.Seasons)
 
 	// Leagues
-	leagues := handlers.NewLeagueHandler(db)
+	leagues := h.NewLeagueHandler(db)
 	lg := api.Group("/leagues")
 	lg.Get("/", leagues.List)
 	lg.Get("/:id", leagues.Get)
 
 	// Teams
-	teams := handlers.NewTeamHandler(db)
+	teams := h.NewTeamHandler(db)
 	tg := api.Group("/teams")
 	tg.Get("/", teams.List)
 	tg.Get("/:id", teams.Get)
@@ -80,16 +80,16 @@ func registerRoutes(app *fiber.App, db *gorm.DB, cfg *config.Config, rCache *cac
 	mg.Get("/:id", matches.Get)
 
 	// Sync
-	sync := handlers.NewSyncHandler(db, cfg, rCache)
+	sync := h.NewSyncHandler(db, cfg, rCache)
 	api.Post("/sync/fixtures", sync.SyncFixtures)
 	api.Post("/sync/squads", sync.SyncSquads)
 
 	// Standings (ตารางคะแนน)
-	standings := handlers.NewStandingsHandler(db, rCache)
+	standings := h.NewStandingsHandler(db, rCache)
 	api.Get("/standings", standings.Get)
 
 	// Object Storage (MinIO / AWS S3)
-	store, err := storage.New(storage.Config{
+	store, err := s.New(s.Config{
 		Endpoint:  cfg.MinioEndpoint,
 		AccessKey: cfg.MinioAccessKey,
 		SecretKey: cfg.MinioSecretKey,
@@ -102,9 +102,9 @@ func registerRoutes(app *fiber.App, db *gorm.DB, cfg *config.Config, rCache *cac
 	}
 
 	// User & Profile
-	users := handlers.NewUserHandler(db, cfg, store)
-	protected := middleware.Protected(cfg.JWTSecret)
-	optAuth := middleware.OptionalAuth(cfg.JWTSecret)
+	users := h.NewUserHandler(db, cfg, store)
+	protected := mid.Protected(cfg.JWTSecret)
+	optAuth := mid.OptionalAuth(cfg.JWTSecret)
 
 	api.Post("/register", users.Register)
 	api.Post("/login", users.Login)
@@ -113,14 +113,14 @@ func registerRoutes(app *fiber.App, db *gorm.DB, cfg *config.Config, rCache *cac
 	api.Post("/profile/avatar", protected, users.UploadAvatar)
 
 	// Favorites
-	favorites := handlers.NewFavoriteHandler(db)
+	favorites := h.NewFavoriteHandler(db)
 	fav := api.Group("/favorites", optAuth)
 	fav.Get("/", favorites.List)
 	fav.Post("/:team_id", favorites.Add)
 	fav.Delete("/:team_id", favorites.Remove)
 
 	// Extra Features (News, Form, Coach, Squad, Lineups, Venue)
-	extra := handlers.NewExtraHandler(db, rCache)
+	extra := h.NewExtraHandler(db, rCache)
 	api.Get("/news", extra.News)
 	api.Get("/heroes", extra.News)
 	api.Get("/teams/:id/form", extra.TeamForm)

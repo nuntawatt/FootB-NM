@@ -34,10 +34,10 @@ import (
 	"time"
 	_ "time/tzdata" // Timezone (Asia/Bangkok) ป้องกันปัญหาบน Alpine/Minimal Docker
 
-	"football/internal/config"
-	"football/internal/database"
-	"football/internal/ingest"
-	"football/internal/models"
+	c "football/internal/config"
+	db "football/internal/database"
+	i "football/internal/ingest"
+	m "football/internal/models"
 	"football/internal/provider/apifootball"
 )
 
@@ -73,7 +73,7 @@ Commands:
 }
 
 func run(ctx context.Context, cmd string, args []string) error {
-	cfg, err := config.Load()
+	cfg, err := c.Load()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
@@ -124,7 +124,7 @@ func runLeagues(ctx context.Context, c *apifootball.Client, args []string) error
 	return nil
 }
 
-func runLink(cfg *config.Config, args []string) error {
+func runLink(cfg *c.Config, args []string) error {
 	fs := flag.NewFlagSet("link", flag.ContinueOnError)
 	name := fs.String("name", "", "ชื่อลีกในฐานข้อมูลของเรา (ต้องตรงทุกตัวอักษร)")
 	id := fs.String("id", "", "league id ของ API-Football")
@@ -136,12 +136,12 @@ func runLink(cfg *config.Config, args []string) error {
 		return errors.New("ต้องระบุทั้ง -name และ -id (เช่น -name \"Thai League 1\" -id 296)")
 	}
 
-	db, err := database.Connect(cfg.DatabaseURL)
+	db, err := db.Connect(cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("connect db: %w", err)
 	}
 
-	res := db.Model(&models.League{}).Where("name = ?", *name).Update("external_api_id", *id)
+	res := db.Model(&m.League{}).Where("name = ?", *name).Update("external_api_id", *id)
 	if res.Error != nil {
 		return fmt.Errorf("update league: %w", res.Error)
 	}
@@ -153,7 +153,7 @@ func runLink(cfg *config.Config, args []string) error {
 	return nil
 }
 
-func runFixtures(ctx context.Context, cfg *config.Config, c *apifootball.Client, args []string) error {
+func runFixtures(ctx context.Context, cfg *c.Config, c *apifootball.Client, args []string) error {
 	loc, err := time.LoadLocation(apifootball.DefaultTimezone)
 	if err != nil {
 		return fmt.Errorf("load timezone: %w", err)
@@ -186,15 +186,15 @@ func runFixtures(ctx context.Context, cfg *config.Config, c *apifootball.Client,
 		}
 	}
 
-	db, err := database.Connect(cfg.DatabaseURL)
+	db, err := db.Connect(cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("connect db: %w", err)
 	}
 
-	svc := ingest.New(db, c, slog.Default())
+	svc := i.New(db, c, slog.Default())
 
 	var (
-		totalRes   ingest.Result
+		totalRes   i.Result
 		syncErrors []error
 	)
 
@@ -223,13 +223,13 @@ func runFixtures(ctx context.Context, cfg *config.Config, c *apifootball.Client,
 	return errors.Join(syncErrors...)
 }
 
-func runSquads(ctx context.Context, cfg *config.Config, c *apifootball.Client) error {
-	db, err := database.Connect(cfg.DatabaseURL)
+func runSquads(ctx context.Context, cfg *c.Config, c *apifootball.Client) error {
+	db, err := db.Connect(cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("connect db: %w", err)
 	}
 
-	svc := ingest.New(db, c, slog.Default())
+	svc := i.New(db, c, slog.Default())
 
 	fmt.Println("===> กำลังซิงก์ข้อมูลโค้ชและรายชื่อนักเตะจาก API-Football...")
 	res, err := svc.SyncSquadsAndCoaches(ctx)

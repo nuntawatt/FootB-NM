@@ -4,10 +4,10 @@ import (
 	"strings"
 	"time"
 
-	"football/internal/config"
-	"football/internal/middleware"
-	"football/internal/models"
-	"football/internal/storage"
+	c "football/internal/config"
+	mid "football/internal/middleware"
+	m "football/internal/models"
+	s "football/internal/storage"
 	"football/internal/validator"
 
 	"github.com/gofiber/fiber/v3"
@@ -19,11 +19,11 @@ import (
 
 type UserHandler struct {
 	db      *gorm.DB
-	cfg     *config.Config
-	storage *storage.Storage
+	cfg     *c.Config
+	storage *s.Storage
 }
 
-func NewUserHandler(db *gorm.DB, cfg *config.Config, store *storage.Storage) *UserHandler {
+func NewUserHandler(db *gorm.DB, cfg *c.Config, store *s.Storage) *UserHandler {
 	return &UserHandler{db: db, cfg: cfg, storage: store}
 }
 
@@ -36,7 +36,7 @@ type UserResponse struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-func toUserResponse(u models.User) UserResponse {
+func toUserResponse(u m.User) UserResponse {
 	return UserResponse{
 		ID:        u.ID,
 		Username:  u.Username,
@@ -47,8 +47,8 @@ func toUserResponse(u models.User) UserResponse {
 	}
 }
 
-func (h *UserHandler) generateToken(user models.User) (string, error) {
-	claims := middleware.JWTClaims{
+func (h *UserHandler) generateToken(user m.User) (string, error) {
+	claims := mid.JWTClaims{
 		UserID:   user.ID,
 		Username: user.Username,
 		Role:     user.Role,
@@ -73,7 +73,7 @@ func (h *UserHandler) Register(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
 
-	var existing []models.User
+	var existing []m.User
 	if err := h.db.Where("email = ? OR username = ?", in.Email, in.Username).Limit(1).Find(&existing).Error; err == nil && len(existing) > 0 {
 		if strings.EqualFold(existing[0].Email, in.Email) {
 			return fiber.NewError(fiber.StatusConflict, "email is already registered")
@@ -91,7 +91,7 @@ func (h *UserHandler) Register(c fiber.Ctx) error {
 		avatar = "https://i.pinimg.com/1200x/81/8b/7e/818b7e92210d0afdbbb2f1f84247e1c4.jpg"
 	}
 
-	user := models.User{
+	user := m.User{
 		Username:     in.Username,
 		Email:        in.Email,
 		PasswordHash: string(hash),
@@ -127,7 +127,7 @@ func (h *UserHandler) Login(c fiber.Ctx) error {
 	}
 
 	identifier := in.Email
-	var users []models.User
+	var users []m.User
 	err := h.db.Where("lower(email) = ? OR username = ?", strings.ToLower(identifier), identifier).Limit(1).Find(&users).Error
 	if err != nil {
 		return err
@@ -161,7 +161,7 @@ func (h *UserHandler) Profile(c fiber.Ctx) error {
 	}
 	userID := val.(uuid.UUID)
 
-	var users []models.User
+	var users []m.User
 	if err := h.db.Limit(1).Find(&users, "id = ?", userID).Error; err != nil {
 		return err
 	}
@@ -180,7 +180,7 @@ func (h *UserHandler) UpdateProfile(c fiber.Ctx) error {
 	}
 	userID := val.(uuid.UUID)
 
-	var users []models.User
+	var users []m.User
 	if err := h.db.Limit(1).Find(&users, "id = ?", userID).Error; err != nil {
 		return err
 	}
@@ -201,7 +201,7 @@ func (h *UserHandler) UpdateProfile(c fiber.Ctx) error {
 				return fiber.NewError(fiber.StatusBadRequest, err.Error())
 			}
 			if username != user.Username {
-				var existing []models.User
+				var existing []m.User
 				if err := h.db.Where("username = ? AND id != ?", username, userID).Limit(1).Find(&existing).Error; err == nil && len(existing) > 0 {
 					return fiber.NewError(fiber.StatusConflict, "username is already taken")
 				}
@@ -242,7 +242,7 @@ func (h *UserHandler) UpdateProfile(c fiber.Ctx) error {
 		}
 
 		if in.Username != "" && in.Username != user.Username {
-			var existing []models.User
+			var existing []m.User
 			if err := h.db.Where("username = ? AND id != ?", in.Username, userID).Limit(1).Find(&existing).Error; err == nil && len(existing) > 0 {
 				return fiber.NewError(fiber.StatusConflict, "username is already taken")
 			}
@@ -294,7 +294,7 @@ func (h *UserHandler) UploadAvatar(c fiber.Ctx) error {
 	}
 
 	// บันทึก avatar_url ลง database
-	var users []models.User
+	var users []m.User
 	if err := h.db.Limit(1).Find(&users, "id = ?", userID).Error; err != nil || len(users) == 0 {
 		return fiber.NewError(fiber.StatusNotFound, "user not found")
 	}

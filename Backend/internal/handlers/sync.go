@@ -4,10 +4,10 @@ import (
 	"log/slog"
 	"time"
 
-	"football/internal/redis"
-	"football/internal/config"
-	"football/internal/ingest"
-	"football/internal/models"
+	rc "football/internal/redis"
+	c "football/internal/config"
+	i "football/internal/ingest"
+	m "football/internal/models"
 	"football/internal/provider/apifootball"
 
 	"github.com/gofiber/fiber/v3"
@@ -16,17 +16,17 @@ import (
 
 type SyncHandler struct {
 	db  *gorm.DB
-	cfg *config.Config
-	cache *cache.Cache
+	cfg *c.Config
+	cache *rc.Cache
 }
 
-func NewSyncHandler(db *gorm.DB, cfg *config.Config, cache *cache.Cache) *SyncHandler {
+func NewSyncHandler(db *gorm.DB, cfg *c.Config, cache *rc.Cache) *SyncHandler {
 	return &SyncHandler{db: db, cfg: cfg, cache: cache}
 }
 
 // ดึงข้อมูลจาก API-Football ลงฐานข้อมูลตามฤดูกาลที่ระบุ
 func (h *SyncHandler) SyncFixtures(c fiber.Ctx) error {
-	var req models.SyncRequest
+	var req m.SyncRequest
 	_ = c.Bind().Body(&req)
 
 	if req.Season == 0 {
@@ -42,7 +42,7 @@ func (h *SyncHandler) SyncFixtures(c fiber.Ctx) error {
 		h.cfg.APIFootballKey,
 		apifootball.WithBaseURL(h.cfg.APIFootballBaseURL),
 	)
-	svc := ingest.New(h.db, client, slog.Default())
+	svc := i.New(h.db, client, slog.Default())
 
 	res, err := svc.SyncFixtures(c.Context(), req.Season, from, to)
 	if err != nil && res.MatchesCreated == 0 && res.MatchesUpdated == 0 {
@@ -76,7 +76,7 @@ func (h *SyncHandler) SyncSquads(c fiber.Ctx) error {
 		h.cfg.APIFootballKey,
 		apifootball.WithBaseURL(h.cfg.APIFootballBaseURL),
 	)
-	svc := ingest.New(h.db, client, slog.Default())
+	svc := i.New(h.db, client, slog.Default())
 
 	res, err := svc.SyncSquadsAndCoaches(c.Context())
 	if err != nil && res.CoachesCount == 0 && res.PlayersCount == 0 {

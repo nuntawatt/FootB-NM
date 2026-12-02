@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"football/internal/redis"
-	"football/internal/models"
+	rc "football/internal/redis"
+	m "football/internal/models"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
@@ -16,10 +16,10 @@ import (
 
 type StandingsHandler struct {
 	db    *gorm.DB
-	cache *cache.Cache
+	cache *rc.Cache
 }
 
-func NewStandingsHandler(db *gorm.DB, cache *cache.Cache) *StandingsHandler {
+func NewStandingsHandler(db *gorm.DB, cache *rc.Cache) *StandingsHandler {
 	return &StandingsHandler{db: db, cache: cache}
 }
 
@@ -35,7 +35,7 @@ func (h *StandingsHandler) Get(c fiber.Ctx) error {
 
 	// เช็คข้อมูลจาก Redis cache ก่อนว่า เร็ว < 1ms
 	cacheKey := fmt.Sprintf("football:standings:%d:%s", seasonYear, leagueID)
-	var cacheRows []models.StandingsRow
+	var cacheRows []m.StandingsRow
 	if h.cache.Get(c.Context(), cacheKey, &cacheRows) {
 		return c.JSON(cacheRows)
 	}
@@ -44,8 +44,8 @@ func (h *StandingsHandler) Get(c fiber.Ctx) error {
 	start := time.Date(seasonYear, 7, 1, 0, 0, 0, 0, time.UTC)
 	end := time.Date(seasonYear+1, 7, 1, 0, 0, 0, 0, time.UTC)
 
-	var teams []models.Team
-	tQuery := h.db.Model(&models.Team{})
+	var teams []m.Team
+	tQuery := h.db.Model(&m.Team{})
 	if lid := c.Query("league_id"); lid != "" {
 		if parsedLid, err := uuid.Parse(lid); err == nil {
 			tQuery = tQuery.Where("league_id = ?", parsedLid)
@@ -55,7 +55,7 @@ func (h *StandingsHandler) Get(c fiber.Ctx) error {
 		return err
 	}
 
-	var matches []models.Match
+	var matches []m.Match
 	mQuery := h.db.Where("match_date >= ? AND match_date < ? AND status = 'finished'", start, end)
 	if lid := c.Query("league_id"); lid != "" {
 		if parsedLid, err := uuid.Parse(lid); err == nil {
@@ -66,9 +66,9 @@ func (h *StandingsHandler) Get(c fiber.Ctx) error {
 		return err
 	}
 
-	table := make(map[uuid.UUID]*models.StandingsRow)
+	table := make(map[uuid.UUID]*m.StandingsRow)
 	for _, t := range teams {
-		table[t.ID] = &models.StandingsRow{
+		table[t.ID] = &m.StandingsRow{
 			TeamID:   t.ID,
 			TeamName: t.Name,
 			TeamLogo: t.LogoURL,
@@ -117,7 +117,7 @@ func (h *StandingsHandler) Get(c fiber.Ctx) error {
 		}
 	}
 
-	var rows []models.StandingsRow
+	var rows []m.StandingsRow
 	for _, row := range table {
 		if row.Played == 0 && len(matches) > 0 {
 			continue

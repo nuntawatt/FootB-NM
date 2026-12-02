@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	cache "football/internal/redis"
-	"football/internal/models"
-	"football/internal/news"
+	rc "football/internal/redis"
+	m "football/internal/models"
+	n "football/internal/news"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
@@ -17,10 +17,10 @@ import (
 
 type ExtraHandler struct {
 	db    *gorm.DB
-	cache *cache.Cache
+	cache *rc.Cache
 }
 
-func NewExtraHandler(db *gorm.DB, cache *cache.Cache) *ExtraHandler {
+func NewExtraHandler(db *gorm.DB, cache *rc.Cache) *ExtraHandler {
 	return &ExtraHandler{db: db, cache: cache}
 }
 
@@ -31,7 +31,7 @@ func (h *ExtraHandler) TeamForm(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid team id")
 	}
 
-	var matches []models.Match
+	var matches []m.Match
 	err = h.db.Preload("HomeTeam").Preload("AwayTeam").
 		Where("(home_team_id = ? OR away_team_id = ?) AND status = 'finished'", teamID, teamID).
 		Order("match_date desc").
@@ -41,18 +41,19 @@ func (h *ExtraHandler) TeamForm(c fiber.Ctx) error {
 		return err
 	}
 
-	var forms []models.FormMatch
-	for _, m := range matches {
-		if m.HomeScore == nil || m.AwayScore == nil {
+	var forms []m.FormMatch
+
+	for _, match := range matches {
+		if match.HomeScore == nil || match.AwayScore == nil {
 			continue
 		}
-		isHome := m.HomeTeamID == teamID
+		isHome := match.HomeTeamID == teamID
 		var oppName string
 		var res string
-		hs, as := *m.HomeScore, *m.AwayScore
+		hs, as := *match.HomeScore, *match.AwayScore
 
 		if isHome {
-			oppName = m.AwayTeam.Name
+			oppName = match.AwayTeam.Name
 			if hs > as {
 				res = "W"
 			} else if hs < as {
@@ -61,7 +62,7 @@ func (h *ExtraHandler) TeamForm(c fiber.Ctx) error {
 				res = "D"
 			}
 		} else {
-			oppName = m.HomeTeam.Name
+			oppName = match.HomeTeam.Name
 			if as > hs {
 				res = "W"
 			} else if as < hs {
@@ -71,9 +72,9 @@ func (h *ExtraHandler) TeamForm(c fiber.Ctx) error {
 			}
 		}
 
-		forms = append(forms, models.FormMatch{
-			MatchID:  m.ID,
-			Date:     m.MatchDate.Format("2006-01-02"),
+		forms = append(forms, m.FormMatch{
+			MatchID:  match.ID,
+			Date:     match.MatchDate.Format("2006-01-02"),
 			Opponent: oppName,
 			Score:    fmt.Sprintf("%d - %d", hs, as),
 			Result:   res,
@@ -91,7 +92,7 @@ func (h *ExtraHandler) TeamCoach(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid team id")
 	}
 
-	var teams []models.Team
+	var teams []m.Team
 	if err := h.db.Limit(1).Find(&teams, "id = ?", teamID).Error; err != nil {
 		return err
 	}
@@ -100,13 +101,13 @@ func (h *ExtraHandler) TeamCoach(c fiber.Ctx) error {
 	}
 	team := teams[0]
 
-	var coaches []models.Coach
+	var coaches []m.Coach
 	if err := h.db.Where("team_id = ?", teamID).Limit(1).Find(&coaches).Error; err == nil && len(coaches) > 0 {
 		return c.JSON(coaches[0])
 	}
 
 	// Fallback หากยังไม่ได้รัน sync
-	return c.JSON(models.Coach{
+	return c.JSON(m.Coach{
 		TeamID:      teamID,
 		Name:        "Head Coach of " + team.Name,
 		Nationality: "Thailand",
@@ -121,14 +122,14 @@ func (h *ExtraHandler) TeamSquad(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid team id")
 	}
 
-	var players []models.Player
+	var players []m.Player
 	if err := h.db.Where("team_id = ?", teamID).Order("number asc").Find(&players).Error; err == nil && len(players) > 0 {
 		return c.JSON(players)
 	}
 
 	// Fallback ตัวอย่างหากยังไม่ได้รัน sync
 	num1, num3, age20 := 1, 3, 20
-	fallback := []models.Player{
+	fallback := []m.Player{
 		{TeamID: teamID, Name: "Siwarak Tedsungnoen", Number: &num1, Position: "Goalkeeper", Age: &age20, PhotoURL: "https://i.pinimg.com/1200x/b2/2e/0c/b22e0c65c0a3f8e0000a9ff64b2e84f5.jpg"},
 		{TeamID: teamID, Name: "Pansa Hemviboon", Number: &num3, Position: "Defender", Age: &age20, PhotoURL: "https://i.pinimg.com/1200x/b2/2e/0c/b22e0c65c0a3f8e0000a9ff64b2e84f5.jpg"},
 	}
@@ -136,27 +137,27 @@ func (h *ExtraHandler) TeamSquad(c fiber.Ctx) error {
 }
 
 // ดึงรายชื่อ 11 ตัวจริง โค้ช และตัวสำรองจากฐานข้อมูลจริง
-func (h *ExtraHandler) buildTeamLineup(teamID uuid.UUID, teamName string, defaultFormation string) models.LineupTeam {
+func (h *ExtraHandler) buildTeamLineup(teamID uuid.UUID, teamName string, defaultFormation string) m.LineupTeam {
 	// 1. ดึงข้อมูลโค้ชจริง
 	coachName := "Head Coach"
-	var coaches []models.Coach
+	var coaches []m.Coach
 	if err := h.db.Where("team_id = ?", teamID).Limit(1).Find(&coaches).Error; err == nil && len(coaches) > 0 {
 		coachName = coaches[0].Name
 	}
 
 	// 2. ดึงนักเตะจริงของทีมเรียงตามเบอร์เสื้อ
-	var players []models.Player
+	var players []m.Player
 	_ = h.db.Where("team_id = ?", teamID).Order("number asc NULLS LAST").Find(&players).Error
 
 	if len(players) == 0 {
 		// Fallback ตัวอย่างหากทีมยังไม่มีข้อมูลนักเตะ
 		num1, num2, num4, num5, num3, num6, num8, num10, num7, num9, num11 := 1, 2, 4, 5, 3, 6, 8, 10, 7, 9, 11
-		return models.LineupTeam{
+		return m.LineupTeam{
 			TeamID:    teamID,
 			TeamName:  teamName,
 			Formation: defaultFormation,
 			CoachName: coachName,
-			Starting: []models.LineupPlayer{
+			Starting: []m.LineupPlayer{
 				{Number: &num1, Name: "Goalkeeper", Position: "GK", Rating: "7.0"},
 				{Number: &num2, Name: "Right Back", Position: "DF", Rating: "6.9"},
 				{Number: &num4, Name: "Center Back", Position: "DF", Rating: "7.1"},
@@ -169,12 +170,12 @@ func (h *ExtraHandler) buildTeamLineup(teamID uuid.UUID, teamName string, defaul
 				{Number: &num9, Name: "Striker", Position: "FW", Rating: "8.0"},
 				{Number: &num11, Name: "Left Wing", Position: "FW", Rating: "7.1"},
 			},
-			Subs: []models.LineupPlayer{},
+			Subs: []m.LineupPlayer{},
 		}
 	}
 
 	// แยกนักเตะตามตำแหน่ง
-	var gks, dfs, mfs, fws, others []models.Player
+	var gks, dfs, mfs, fws, others []m.Player
 	for _, p := range players {
 		pos := strings.ToLower(p.Position)
 		switch {
@@ -191,16 +192,16 @@ func (h *ExtraHandler) buildTeamLineup(teamID uuid.UUID, teamName string, defaul
 		}
 	}
 
-	var starting []models.LineupPlayer
+	var starting []m.LineupPlayer
 	usedIDs := make(map[uuid.UUID]bool)
 	ratings := []string{"7.0", "7.2", "6.9", "7.1", "7.3", "6.8", "7.4", "7.5", "7.2", "7.8", "7.1"}
 
-	addPlayer := func(p models.Player, posLabel string) {
+	addPlayer := func(p m.Player, posLabel string) {
 		rating := "7.0"
 		if len(starting) < len(ratings) {
 			rating = ratings[len(starting)]
 		}
-		starting = append(starting, models.LineupPlayer{
+		starting = append(starting, m.LineupPlayer{
 			Number:   p.Number,
 			Name:     p.Name,
 			Position: posLabel,
@@ -250,7 +251,7 @@ func (h *ExtraHandler) buildTeamLineup(teamID uuid.UUID, teamName string, defaul
 	}
 
 	// ผู้เล่นที่เหลือจัดเป็นตัวสำรอง (Substitutes)
-	var subs []models.LineupPlayer
+	var subs []m.LineupPlayer
 	for _, p := range allRemaining {
 		if !usedIDs[p.ID] {
 			posLabel := "MF"
@@ -262,7 +263,7 @@ func (h *ExtraHandler) buildTeamLineup(teamID uuid.UUID, teamName string, defaul
 			} else if strings.Contains(pos, "att") || strings.Contains(pos, "forw") {
 				posLabel = "FW"
 			}
-			subs = append(subs, models.LineupPlayer{
+			subs = append(subs, m.LineupPlayer{
 				Number:   p.Number,
 				Name:     p.Name,
 				Position: posLabel,
@@ -271,7 +272,7 @@ func (h *ExtraHandler) buildTeamLineup(teamID uuid.UUID, teamName string, defaul
 		}
 	}
 
-	return models.LineupTeam{
+	return m.LineupTeam{
 		TeamID:    teamID,
 		TeamName:  teamName,
 		Formation: defaultFormation,
@@ -288,7 +289,7 @@ func (h *ExtraHandler) MatchLineups(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid match id")
 	}
 
-	var matches []models.Match
+	var matches []m.Match
 	if err := h.db.Preload("HomeTeam").Preload("AwayTeam").Limit(1).Find(&matches, "id = ?", matchID).Error; err != nil {
 		return err
 	}
@@ -297,7 +298,7 @@ func (h *ExtraHandler) MatchLineups(c fiber.Ctx) error {
 	}
 	match := matches[0]
 
-	lineups := models.MatchLineup{
+	lineups := m.MatchLineup{
 		MatchID: match.ID,
 		Home:    h.buildTeamLineup(match.HomeTeamID, match.HomeTeam.Name, "4-3-3"),
 		Away:    h.buildTeamLineup(match.AwayTeamID, match.AwayTeam.Name, "4-2-3-1"),
@@ -312,7 +313,7 @@ func (h *ExtraHandler) MatchVenue(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid match id")
 	}
 
-	var matches []models.Match
+	var matches []m.Match
 	if err := h.db.Preload("HomeTeam").Limit(1).Find(&matches, "id = ?", matchID).Error; err != nil {
 		return err
 	}
@@ -321,7 +322,7 @@ func (h *ExtraHandler) MatchVenue(c fiber.Ctx) error {
 	}
 	match := matches[0]
 
-	venue := models.VenueInfo{
+	venue := m.VenueInfo{
 		MatchID:   match.ID,
 		Stadium:   match.HomeTeam.Name + " Stadium",
 		City:      "Bangkok, Thailand",
@@ -344,7 +345,7 @@ func (h *ExtraHandler) News(c fiber.Ctx) error {
 	}
 
 	cacheKey := fmt.Sprintf("football:news:%d", limit)
-	var cachedNews []models.NewsItem
+	var cachedNews []m.NewsItem
 
 	// 1. อ่านจาก Redis ก่อนถ้ามี
 	if h.cache.Get(c.Context(), cacheKey, &cachedNews) && len(cachedNews) > 0 {
@@ -352,14 +353,14 @@ func (h *ExtraHandler) News(c fiber.Ctx) error {
 	}
 
 	// 2. ดึงข่าวจริงจากแหล่งข่าวฟุตบอลชั้นนำ (ESPN Soccer API) และแปลภาษาไทย
-	items := news.FetchFootballHeroes(c.Context(), limit)
+	items := n.FetchFootballHeroes(c.Context(), limit)
 	if len(items) > 0 {
 		// เซฟลง Redis แคชไว้ 30 นาที
 		h.cache.Set(c.Context(), cacheKey, items, 30*time.Minute)
 		return c.JSON(items)
 	}
 
-	return c.JSON(news.DefaultHeroes())
+	return c.JSON(n.DefaultHeroes())
 }
 
 // รักษา backward compatibility สำหรับชื่อเดิม
